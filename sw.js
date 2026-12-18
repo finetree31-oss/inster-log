@@ -1,4 +1,4 @@
-const CACHE_NAME = 'inster-log-cache-v1.3';
+const CACHE_NAME = 'inster-log-cache-v1.4';
 const CORE_ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

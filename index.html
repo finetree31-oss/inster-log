@@ -73,6 +73,30 @@
     .modal-backdrop {
       backdrop-filter: blur(4px);
     }
+    /* Prevent iOS Safari date inputs & grid items from overflowing into adjacent columns */
+    .grid > * {
+      min-width: 0;
+    }
+    input, select, textarea {
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+    }
+    input[type="date"] {
+      -webkit-appearance: none;
+      appearance: none;
+      display: block;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      min-height: 2.35rem;
+      background-color: transparent;
+      text-align: left;
+    }
+    input[type="date"]::-webkit-date-and-time-value {
+      text-align: left;
+      min-height: 1.25rem;
+    }
   </style>
 </head>
 <body class="bg-[#F6F7F5] text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 min-h-screen">
@@ -130,8 +154,10 @@
 
     <!-- Main Column -->
     <div class="flex-1 md:pl-64 flex flex-col min-w-0">
-      <!-- Mobile Top Header -->
-      <header class="md:hidden sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800 px-4 pb-3 pt-safe-header flex items-center justify-between">
+      <!-- Fixed opaque shield for iOS status bar / Dynamic Island -->
+      <div class="md:hidden fixed top-0 inset-x-0 z-40 bg-white dark:bg-slate-900 pointer-events-none" style="height: env(safe-area-inset-top, 0px);"></div>
+      <!-- Mobile Top Header (solid bg to prevent scrolling blur overlap) -->
+      <header class="md:hidden sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 pb-3 pt-safe-header flex items-center justify-between shadow-sm">
         <div class="flex items-center gap-2.5">
           <div class="w-8 h-8 rounded-lg bg-teal-600 dark:bg-teal-500 flex items-center justify-center text-white">
             <svg viewBox="0 0 32 32" class="w-5 h-5" fill="currentColor" aria-hidden="true">
@@ -264,6 +290,7 @@
           winterTire: 'Hankook i*cept iZ3 185/65R15',
           activeTireSeason: 'summer', // 'summer' | 'winter'
           vehiclePhotoDataUrl: '',
+          vehiclePhotoFrame: { zoom: 1, posX: 50, posY: 50 },
           documents: [], // { id, name, category, date, dataUrl, mimeType }
         },
         chargePresets: [
@@ -1079,7 +1106,7 @@
 
     async function runClientOCR(file, statusEl) {
       try {
-        if (statusEl) statusEl.textContent = 'OCR 엔진 로딩 중 (일본어·영어 숫자 인식)...';
+        if (statusEl) statusEl.textContent = '사진에서 글자를 읽는 도구를 준비하고 있어요...';
         if (!window.Tesseract) {
           await new Promise((resolve, reject) => {
             const s = document.createElement('script');
@@ -1089,12 +1116,12 @@
             document.head.appendChild(s);
           });
         }
-        if (statusEl) statusEl.textContent = '이미지에서 텍스트 추출 중...';
+        if (statusEl) statusEl.textContent = '사진 속 숫자와 글자를 읽고 있어요...';
         const result = await window.Tesseract.recognize(file, 'eng+jpn');
-        if (statusEl) statusEl.textContent = '인식 완료! 추출된 값을 확인 후 수정하세요.';
+        if (statusEl) statusEl.textContent = '다 읽었어요! 들어간 숫자가 맞는지 확인하고 저장하세요.';
         return result.data.text || '';
       } catch (e) {
-        if (statusEl) statusEl.textContent = '오프라인이거나 OCR 로드에 실패했습니다. 아래 텍스트 붙여넣기 또는 직접 입력을 이용하세요.';
+        if (statusEl) statusEl.textContent = '사진 읽기에 실패했어요. 인터넷 연결을 확인하거나 아래에 직접 입력해 주세요.';
         return '';
       }
     }
@@ -1243,26 +1270,36 @@
               </div>
 
               <div class="flex flex-col items-stretch sm:items-center justify-center shrink-0 gap-2 w-full sm:w-auto">
-                <label class="group relative block cursor-pointer w-full sm:w-44 h-44 sm:h-36 rounded-2xl overflow-hidden border border-emerald-300/30 bg-white/10 hover:bg-white/15 transition shadow-lg">
-                  <input id="homeHeroPhotoInput" type="file" accept="image/*" class="hidden" />
-                  ${appState.profile.vehiclePhotoDataUrl
-                    ? `<img src="${appState.profile.vehiclePhotoDataUrl}" alt="내 차량 사진" class="w-full h-full object-cover" />
-                       <span class="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-950/70 backdrop-blur text-[11px] font-semibold text-white flex items-center gap-1">
-                         <i data-lucide="camera" class="w-3.5 h-3.5"></i> 사진 변경
-                       </span>`
-                    : `<div class="w-full h-full flex flex-col items-center justify-center text-lime-200 gap-1.5 px-3 text-center">
-                        <div class="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center border border-emerald-300/30">
-                          <i data-lucide="camera" class="w-6 h-6"></i>
-                        </div>
-                        <span class="text-xs font-bold text-white">내 차 사진 올리기</span>
-                        <span class="text-[10px] text-emerald-100/75">탭해서 앨범/카메라 선택</span>
-                      </div>`
-                  }
-                </label>
-                ${appState.profile.vehiclePhotoDataUrl
-                  ? `<button type="button" id="homeRemovePhotoBtn" class="text-[11px] text-emerald-100/80 hover:text-white underline self-end sm:self-center">사진 삭제</button>`
-                  : ''
-                }
+                ${(() => {
+                  const fr = appState.profile.vehiclePhotoFrame || { zoom: 1, posX: 50, posY: 50 };
+                  const posStyle = `object-position:${num(fr.posX, 50)}% ${num(fr.posY, 50)}%;transform:scale(${num(fr.zoom, 1)});transform-origin:${num(fr.posX, 50)}% ${num(fr.posY, 50)}%;`;
+                  return `
+                    <label class="group relative block cursor-pointer w-full sm:w-48 h-48 sm:h-36 rounded-2xl overflow-hidden border border-emerald-300/30 bg-white/10 hover:bg-white/15 transition shadow-lg">
+                      <input id="homeHeroPhotoInput" type="file" accept="image/*" class="hidden" />
+                      ${appState.profile.vehiclePhotoDataUrl
+                        ? `<img src="${appState.profile.vehiclePhotoDataUrl}" alt="내 차량 사진" class="w-full h-full object-cover" style="${posStyle}" />
+                           <span class="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-950/75 text-[11px] font-semibold text-white flex items-center gap-1">
+                             <i data-lucide="camera" class="w-3.5 h-3.5"></i> 사진 변경
+                           </span>`
+                        : `<div class="w-full h-full flex flex-col items-center justify-center text-lime-200 gap-1.5 px-3 text-center">
+                            <div class="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center border border-emerald-300/30">
+                              <i data-lucide="camera" class="w-6 h-6"></i>
+                            </div>
+                            <span class="text-xs font-bold text-white">내 차 대표 사진 올리기</span>
+                            <span class="text-[10px] text-emerald-100/75">한 장 선택 후 크기·각도 조정 가능</span>
+                          </div>`
+                      }
+                    </label>
+                    ${appState.profile.vehiclePhotoDataUrl
+                      ? `<div class="flex items-center justify-between sm:justify-center gap-3 w-full">
+                          <button type="button" id="homeAdjustPhotoBtn" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-semibold text-white flex items-center gap-1">
+                            <i data-lucide="crop" class="w-3.5 h-3.5"></i> 크기·위치 조정
+                          </button>
+                          <button type="button" id="homeRemovePhotoBtn" class="text-[11px] text-emerald-100/80 hover:text-white underline">사진 삭제</button>
+                        </div>`
+                      : ''
+                    }`;
+                })()}
               </div>
             </div>
           </div>
@@ -1459,15 +1496,18 @@
       document.getElementById('homeHeroPhotoInput')?.addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        const compressed = await compressImageFile(file, 1080, 0.82);
+        const compressed = await compressImageFile(file, 1400, 0.85);
         if (!compressed) { showToast('사진을 불러오지 못했습니다.', 'error'); return; }
-        appState.profile.vehiclePhotoDataUrl = compressed;
-        saveState();
-        renderApp();
-        showToast('내 차 사진이 홈 화면에 등록되었습니다.', 'success');
+        openPhotoFrameModal(compressed, { zoom: 1, posX: 50, posY: 50 });
+        e.target.value = '';
+      });
+      document.getElementById('homeAdjustPhotoBtn')?.addEventListener('click', () => {
+        if (!appState.profile.vehiclePhotoDataUrl) return;
+        openPhotoFrameModal(appState.profile.vehiclePhotoDataUrl, appState.profile.vehiclePhotoFrame || { zoom: 1, posX: 50, posY: 50 });
       });
       document.getElementById('homeRemovePhotoBtn')?.addEventListener('click', () => {
         appState.profile.vehiclePhotoDataUrl = '';
+        appState.profile.vehiclePhotoFrame = { zoom: 1, posX: 50, posY: 50 };
         saveState();
         renderApp();
         showToast('차량 사진을 제거했습니다.', 'info');
@@ -2918,6 +2958,97 @@
     // =========================================================================
     // 15. MODALS FOR CRUD (Charging + OCR, Presets, Stations, Driving, Expense, Maint, Tire, Condition)
     // =========================================================================
+    function openPhotoFrameModal(dataUrl, initialFrame = { zoom: 1, posX: 50, posY: 50 }) {
+      let zoom = num(initialFrame.zoom, 1);
+      let posX = num(initialFrame.posX, 50);
+      let posY = num(initialFrame.posY, 50);
+
+      openModal('대표 사진 크기 · 위치 조정', `
+        <div class="space-y-4 text-xs">
+          <p class="text-slate-500 dark:text-slate-400">사진을 손가락/마우스로 드래그하거나 아래 막대를 움직여서 가장 잘 나온 각도로 맞춰보세요.</p>
+          <div id="cropPreviewWrap" class="relative w-full h-56 sm:h-64 rounded-2xl overflow-hidden bg-slate-900 border-2 border-teal-500 touch-none select-none cursor-grab active:cursor-grabbing">
+            <img id="cropPreviewImg" src="${dataUrl}" alt="조정 미리보기" class="w-full h-full object-cover pointer-events-none" />
+            <div class="absolute inset-0 border border-white/25 pointer-events-none"></div>
+          </div>
+
+          <div class="space-y-3 bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl">
+            <label class="block">
+              <div class="flex justify-between font-semibold mb-1"><span>확대 / 축소</span><span id="cropZoomVal" class="tabular-nums text-teal-600 dark:text-teal-400">${Math.round(zoom * 100)}%</span></div>
+              <input id="cropZoomRange" type="range" min="1" max="2.5" step="0.05" value="${zoom}" class="w-full accent-teal-600" />
+            </label>
+            <label class="block">
+              <div class="flex justify-between font-semibold mb-1"><span>좌우 위치</span><span id="cropXVal" class="tabular-nums text-slate-500">${Math.round(posX)}%</span></div>
+              <input id="cropXRange" type="range" min="0" max="100" step="1" value="${posX}" class="w-full accent-teal-600" />
+            </label>
+            <label class="block">
+              <div class="flex justify-between font-semibold mb-1"><span>상하 위치</span><span id="cropYVal" class="tabular-nums text-slate-500">${Math.round(posY)}%</span></div>
+              <input id="cropYRange" type="range" min="0" max="100" step="1" value="${posY}" class="w-full accent-teal-600" />
+            </label>
+          </div>
+
+          <div class="flex gap-2">
+            <button type="button" id="cropResetBtn" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold text-xs">원래대로</button>
+            <button type="button" id="cropSaveBtn" class="flex-1 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm">이 구도로 대표 사진 저장</button>
+          </div>
+        </div>
+      `, (body) => {
+        const wrap = body.querySelector('#cropPreviewWrap');
+        const img = body.querySelector('#cropPreviewImg');
+        const zR = body.querySelector('#cropZoomRange');
+        const xR = body.querySelector('#cropXRange');
+        const yR = body.querySelector('#cropYRange');
+        const zV = body.querySelector('#cropZoomVal');
+        const xV = body.querySelector('#cropXVal');
+        const yV = body.querySelector('#cropYVal');
+
+        const apply = () => {
+          img.style.objectPosition = `${posX}% ${posY}%`;
+          img.style.transformOrigin = `${posX}% ${posY}%`;
+          img.style.transform = `scale(${zoom})`;
+          zV.textContent = Math.round(zoom * 100) + '%';
+          xV.textContent = Math.round(posX) + '%';
+          yV.textContent = Math.round(posY) + '%';
+          zR.value = zoom; xR.value = posX; yR.value = posY;
+        };
+        apply();
+
+        zR.addEventListener('input', () => { zoom = parseFloat(zR.value); apply(); });
+        xR.addEventListener('input', () => { posX = parseFloat(xR.value); apply(); });
+        yR.addEventListener('input', () => { posY = parseFloat(yR.value); apply(); });
+
+        // Drag / Touch panning
+        let dragging = false, startX = 0, startY = 0, initPX = posX, initPY = posY;
+        const startDrag = (cx, cy) => { dragging = true; startX = cx; startY = cy; initPX = posX; initPY = posY; };
+        const moveDrag = (cx, cy) => {
+          if (!dragging) return;
+          const dx = cx - startX;
+          const dy = cy - startY;
+          posX = Math.max(0, Math.min(100, initPX - dx * 0.25));
+          posY = Math.max(0, Math.min(100, initPY - dy * 0.25));
+          apply();
+        };
+        const endDrag = () => { dragging = false; };
+        wrap.addEventListener('mousedown', (e) => startDrag(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
+        window.addEventListener('mouseup', endDrag);
+        wrap.addEventListener('touchstart', (e) => { if (e.touches[0]) startDrag(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+        wrap.addEventListener('touchmove', (e) => { if (dragging && e.touches[0]) { e.preventDefault(); moveDrag(e.touches[0].clientX, e.touches[0].clientY); } }, { passive: false });
+        wrap.addEventListener('touchend', endDrag);
+
+        body.querySelector('#cropResetBtn').addEventListener('click', () => {
+          zoom = 1; posX = 50; posY = 50; apply();
+        });
+        body.querySelector('#cropSaveBtn').addEventListener('click', () => {
+          appState.profile.vehiclePhotoDataUrl = dataUrl;
+          appState.profile.vehiclePhotoFrame = { zoom: +zoom.toFixed(2), posX: Math.round(posX), posY: Math.round(posY) };
+          saveState();
+          closeModal();
+          renderApp();
+          showToast('대표 사진 구도를 저장했어요!', 'success');
+        });
+      });
+    }
+
     function openChargingModal(existing = null, preset = null) {
       const d = existing || {
         date: todayStr(),
@@ -2948,11 +3079,11 @@
           <!-- OCR Assistant Box -->
           <div class="p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-900 space-y-2">
             <div class="flex items-center justify-between">
-              <span class="font-bold text-teal-800 dark:text-teal-200 flex items-center gap-1"><i data-lucide="scan-line" class="w-3.5 h-3.5"></i> 영수증·충전 앱 화면 OCR 자동 입력</span>
+              <span class="font-bold text-teal-800 dark:text-teal-200 flex items-center gap-1"><i data-lucide="scan-line" class="w-3.5 h-3.5"></i> 영수증·앱 화면 사진으로 자동 입력</span>
             </div>
             <div class="flex flex-wrap gap-2 items-center">
-              <input id="ocrFileInput" type="file" accept="image/*" class="text-[11px] flex-1" />
-              <button type="button" id="ocrRunBtn" class="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold">이미지 OCR 실행</button>
+              <input id="ocrFileInput" type="file" accept="image/*" class="text-[11px] flex-1 min-w-0" />
+              <button type="button" id="ocrRunBtn" class="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold shrink-0">사진에서 글자 읽어오기</button>
             </div>
             <div class="flex gap-2">
               <input id="ocrPasteText" type="text" placeholder="또는 영수증/앱 텍스트 붙여넣기 (예: 2026/12/15 24.5kWh 1,280円 45分)" class="flex-1 px-2.5 py-1.5 rounded-lg border border-teal-300 dark:border-teal-800 bg-white dark:bg-slate-900" />
@@ -2962,7 +3093,7 @@
           </div>
 
           <form id="chgForm" class="space-y-3">
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="block"><span>충전 날짜 *</span><input name="date" type="date" required value="${esc(d.date)}" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" /></label>
               <label class="block"><span>충전 구분 *</span>
                 <select name="chargeType" id="chgTypeSel" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
@@ -3204,16 +3335,16 @@
       openModal(existing ? '주행 기록 수정' : '주행 / 여행 기록 등록', `
         <div class="space-y-3 text-xs">
           <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
-            <div class="font-semibold">계기판 사진으로 주행거리·전비 입력 보조</div>
-            <div class="flex gap-2 items-center">
-              <input id="dashFileInp" type="file" accept="image/*" class="flex-1 text-[11px]" />
-              <button type="button" id="dashOcrBtn" class="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold">계기판 OCR</button>
+            <div class="font-semibold">계기판 사진으로 주행거리·전비 자동 입력</div>
+            <div class="flex flex-wrap gap-2 items-center">
+              <input id="dashFileInp" type="file" accept="image/*" class="flex-1 min-w-0 text-[11px]" />
+              <button type="button" id="dashOcrBtn" class="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold shrink-0">사진에서 숫자 읽기</button>
             </div>
             <div id="dashOcrStatus" class="text-[11px] text-teal-600 dark:text-teal-400"></div>
           </div>
 
           <form id="drvForm" class="space-y-3">
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="block"><span>날짜 *</span><input name="date" type="date" required value="${esc(d.date)}" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" /></label>
               <label class="block"><span>여행/주행 제목 *</span><input name="title" required value="${esc(d.title)}" placeholder="예: 교토 당일 드라이브" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" /></label>
               <label class="block"><span>출발지</span><input name="origin" value="${esc(d.origin)}" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" /></label>
@@ -3266,7 +3397,7 @@
       const e0 = existing || { date: todayStr(), category: 'parking', title: '', amountYen: '', notes: '' };
       openModal(existing ? '유지비 수정' : '유지비 지출 등록', `
         <form id="expForm" class="space-y-3 text-xs">
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label class="block"><span>날짜 *</span><input name="date" type="date" required value="${esc(e0.date)}" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" /></label>
             <label class="block"><span>항목 구분 *</span>
               <select name="category" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
@@ -3301,7 +3432,7 @@
       const m = existing || { date: todayStr(), type: '정기점검', title: '', odometerKm: getLatestOdometer() || '', costYen: 0, center: '', status: '완료', nextDueDate: '', notes: '' };
       openModal(existing ? '정비/리콜 수정' : '점검 · 리콜 · 정비 등록', `
         <form id="mntForm" class="space-y-3 text-xs">
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label class="block"><span>날짜 *</span><input name="date" type="date" required value="${esc(m.date)}" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" /></label>
             <label class="block"><span>구분</span>
               <select name="type" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
@@ -3343,7 +3474,7 @@
     function openTireModal() {
       openModal('타이어 교체 · 공기압 · 트레드 기록', `
         <form id="tireForm" class="space-y-3 text-xs">
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label class="block"><span>날짜 *</span><input name="date" type="date" required value="${todayStr()}" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" /></label>
             <label class="block"><span>타이어 종류</span>
               <select name="season" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
@@ -3399,7 +3530,7 @@
       const c = existing || { date: todayStr(), category: '이상 소음', title: '', speedKmh: '', roadCondition: '', weather: '', socPct: '', states: [], locationPart: '', frequency: '간헐', description: '', centerResult: '', status: '관찰중', attachments: [] };
       openModal(existing ? '이상 증상 수정' : '이상 증상 및 차량 상태 등록', `
         <form id="condForm" class="space-y-3 text-xs">
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label class="block"><span>발생 날짜 *</span><input name="date" type="date" required value="${esc(c.date)}" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" /></label>
             <label class="block"><span>증상 유형</span>
               <select name="category" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
