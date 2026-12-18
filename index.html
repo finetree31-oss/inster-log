@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="INSTER Log" />
   <meta name="theme-color" content="#0E3F35" />
   <link rel="manifest" href="./manifest.json" />
@@ -60,11 +60,14 @@
       scrollbar-width: none;
     }
     .pb-safe {
-      padding-bottom: calc(4.75rem + var(--safe-bottom));
+      padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    .pt-safe-header {
+      padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
     }
     @media (min-width: 768px) {
       .pb-safe {
-        padding-bottom: 2rem;
+        padding-bottom: 2.5rem !important;
       }
     }
     .modal-backdrop {
@@ -127,8 +130,8 @@
 
     <!-- Main Column -->
     <div class="flex-1 md:pl-64 flex flex-col min-w-0">
-      <!-- Mobile Top Header (left clearance for iOS/in-app close button) -->
-      <header class="md:hidden sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800 pl-14 pr-4 py-3 flex items-center justify-between">
+      <!-- Mobile Top Header -->
+      <header class="md:hidden sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800 px-4 pb-3 pt-safe-header flex items-center justify-between">
         <div class="flex items-center gap-2.5">
           <div class="w-8 h-8 rounded-lg bg-teal-600 dark:bg-teal-500 flex items-center justify-center text-white">
             <svg viewBox="0 0 32 32" class="w-5 h-5" fill="currentColor" aria-hidden="true">
@@ -160,7 +163,7 @@
       </header>
 
       <!-- Main View Container -->
-      <main id="mainContent" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 pb-safe">
+      <main id="mainContent" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-safe">
         <!-- Dynamically rendered tab views -->
       </main>
     </div>
@@ -997,6 +1000,32 @@
       });
     }
 
+    function compressImageFile(file, maxWidth = 1080, quality = 0.82) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / Math.max(img.width || 1, img.height || 1));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            try {
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            } catch (e) {
+              resolve(reader.result);
+            }
+          };
+          img.onerror = () => resolve(reader.result);
+          img.src = reader.result;
+        };
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      });
+    }
+
     // =========================================================================
     // 6. OCR TEXT PARSER & OPTIONAL TESSERACT RUNNER
     // =========================================================================
@@ -1213,15 +1242,26 @@
                 </div>
               </div>
 
-              <div class="hidden sm:flex items-center justify-center shrink-0">
+              <div class="flex flex-col items-stretch sm:items-center justify-center shrink-0 gap-2 w-full sm:w-auto">
+                <label class="group relative block cursor-pointer w-full sm:w-44 h-44 sm:h-36 rounded-2xl overflow-hidden border border-emerald-300/30 bg-white/10 hover:bg-white/15 transition shadow-lg">
+                  <input id="homeHeroPhotoInput" type="file" accept="image/*" class="hidden" />
+                  ${appState.profile.vehiclePhotoDataUrl
+                    ? `<img src="${appState.profile.vehiclePhotoDataUrl}" alt="내 차량 사진" class="w-full h-full object-cover" />
+                       <span class="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-950/70 backdrop-blur text-[11px] font-semibold text-white flex items-center gap-1">
+                         <i data-lucide="camera" class="w-3.5 h-3.5"></i> 사진 변경
+                       </span>`
+                    : `<div class="w-full h-full flex flex-col items-center justify-center text-lime-200 gap-1.5 px-3 text-center">
+                        <div class="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center border border-emerald-300/30">
+                          <i data-lucide="camera" class="w-6 h-6"></i>
+                        </div>
+                        <span class="text-xs font-bold text-white">내 차 사진 올리기</span>
+                        <span class="text-[10px] text-emerald-100/75">탭해서 앨범/카메라 선택</span>
+                      </div>`
+                  }
+                </label>
                 ${appState.profile.vehiclePhotoDataUrl
-                  ? `<img src="${appState.profile.vehiclePhotoDataUrl}" alt="내 차량" class="w-28 h-28 rounded-3xl object-cover border-2 border-lime-300/50 shadow-lg" />`
-                  : `<div class="w-28 h-28 rounded-full border border-emerald-300/25 bg-white/5 flex items-center justify-center">
-                      <div class="w-20 h-20 rounded-full border border-emerald-300/30 flex flex-col items-center justify-center text-lime-200">
-                        <i data-lucide="battery-charging" class="w-8 h-8"></i>
-                        <span class="text-[10px] mt-1 font-bold tracking-widest">EV</span>
-                      </div>
-                    </div>`
+                  ? `<button type="button" id="homeRemovePhotoBtn" class="text-[11px] text-emerald-100/80 hover:text-white underline self-end sm:self-center">사진 삭제</button>`
+                  : ''
                 }
               </div>
             </div>
@@ -1416,6 +1456,22 @@
 
       // Hero & section navigation listeners
       document.getElementById('homeQuickChargeBtn')?.addEventListener('click', () => openChargingModal());
+      document.getElementById('homeHeroPhotoInput')?.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const compressed = await compressImageFile(file, 1080, 0.82);
+        if (!compressed) { showToast('사진을 불러오지 못했습니다.', 'error'); return; }
+        appState.profile.vehiclePhotoDataUrl = compressed;
+        saveState();
+        renderApp();
+        showToast('내 차 사진이 홈 화면에 등록되었습니다.', 'success');
+      });
+      document.getElementById('homeRemovePhotoBtn')?.addEventListener('click', () => {
+        appState.profile.vehiclePhotoDataUrl = '';
+        saveState();
+        renderApp();
+        showToast('차량 사진을 제거했습니다.', 'info');
+      });
       document.getElementById('homeEditProfileBtn')?.addEventListener('click', () => { activeTab = 'settings'; renderApp(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       document.getElementById('homeCostDetailBtn')?.addEventListener('click', () => { activeTab = 'costs'; subTabs.costs = 'tco'; renderApp(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       document.getElementById('homeChgDetailBtn')?.addEventListener('click', () => { activeTab = 'charging'; subTabs.charging = 'analytics'; renderApp(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
@@ -2734,7 +2790,7 @@
       document.getElementById('vehiclePhotoInput').addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        const dataUrl = await fileToDataUrl(file);
+        const dataUrl = await compressImageFile(file, 1080, 0.82);
         appState.profile.vehiclePhotoDataUrl = dataUrl;
         saveState();
         renderApp();
